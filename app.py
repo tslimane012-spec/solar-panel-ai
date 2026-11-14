@@ -46,19 +46,16 @@ if mode == "بيانات الطقس الحقيقي (Live)":
       placeholder="أدخل مفتاح API هنا",
   )
 
-  # جلب الوقت الحالي تلقائياً
-  now = datetime.datetime.now()
-  hour = now.hour + (now.minute / 60.0)
-
-  # التحقق من مفتاح الـ API والمدينة
   if not api_key:
     st.sidebar.warning(
-        "⚠️ يرجى إدخال مفتاح OpenWeatherMap API لجلب الطقس الحقيقي. يتم استخدام"
-        " قيم افتراضية حالياً."
+        "⚠️ يرجى إدخال مفتاح OpenWeatherMap API لجلب الطقس والوقت الحقيقيين."
     )
     temp, clouds = 29.0, 10
+    # وقت افتراضي محلي
+    now = datetime.datetime.now()
+    hour = now.hour + (now.minute / 60.0)
   else:
-    # دالة جلب الطقس والتحقق من صحة المدينة
+    # جلب الطقس الحقيقي وحساب الوقت المحلي بدقة بناءً على timezone المدينة
     url = f"http://api.openweathermap.org/data/2.5/weather?q={city}&appid={api_key}&units=metric"
     try:
       response = requests.get(url)
@@ -66,25 +63,31 @@ if mode == "بيانات الطقس الحقيقي (Live)":
       if response.status_code == 200:
         temp = data["main"]["temp"]
         clouds = data["clouds"]["all"]
-        st.sidebar.success("✅ تم جلب الطقس الحقيقي بنجاح!")
+
+        # حساب الوقت المحلي الدقيق للمدينة عبر الـ timezone offset القادم من الـ API
+        tz_offset = data.get("timezone", 0)
+        utc_now = datetime.datetime.now(datetime.timezone.utc)
+        city_time = utc_now + datetime.timedelta(seconds=tz_offset)
+        hour = city_time.hour + (city_time.minute / 60.0)
+
+        st.sidebar.success("✅ تم جلب الطقس والوقت الحقيقي بنجاح!")
         st.sidebar.info(
-            f"📍 المدينة: {city} \n⏰ الوقت: {hour:.1f} \n🌡️ الحرارة:"
-            f" {temp}°C \n☁️ السحب: {clouds}%"
+            f"📍 المدينة: {city} \n⏰ الوقت المحلي: {city_time.strftime('%H:%M')} \n🌡️"
+            f" الحرارة: {temp}°C \n☁️ السحب: {clouds}%"
         )
       else:
-        # في حال كانت المدينة غير موجودة أو المفتاح خطأ
         error_msg = data.get(
             "message", "المدينة غير موجودة أو خطأ في البيانات"
         )
         st.sidebar.error(f"❌ خطأ: {error_msg}")
-        temp, clouds = (
-            29.0,
-            10,
-        ) 
-       # قيمة احتياطية لتجنب توقف التطبيق
+        temp, clouds = 29.0, 10
+        now = datetime.datetime.now()
+        hour = now.hour + (now.minute / 60.0)
     except Exception as e:
       st.sidebar.error(f"❌ حدث خطأ في الاتصال: {e}")
       temp, clouds = 29.0, 10
+      now = datetime.datetime.now()
+      hour = now.hour + (now.minute / 60.0)
 
   irradiance = 1000 * max(0, 1 - (clouds / 100))
 
