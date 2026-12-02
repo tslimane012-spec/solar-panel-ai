@@ -112,17 +112,22 @@ best_angle = 0
 max_power = -1
 predicted_powers = []
 
-for angle in angles:
-  input_data = pd.DataFrame(
-      [[hour, temp, irradiance, angle]],
-      columns=["Hour", "Temperature", "Irradiance", "Panel_Tilt"],
-  )
-  predicted_power = model.predict(input_data)[0]
-  predicted_powers.append(predicted_power)
+# إذا كان الطلب قادماً من شريحة ESP32، أرسل رقم الزاوية المثالية فقط
+if st.query_params.get("esp32") == "1":
+  st.write(f"{best_angle:.1f}")
+  st.stop()
+  
+  for angle in angles:
+    input_data = pd.DataFrame(
+        [[hour, temp, irradiance, angle]],
+        columns=["Hour", "Temperature", "Irradiance", "Panel_Tilt"],
+    )
+    predicted_power = model.predict(input_data)[0]
+    predicted_powers.append(predicted_power)
 
-  if predicted_power > max_power:
-    max_power = predicted_power
-    best_angle = angle
+    if predicted_power > max_power:
+      max_power = predicted_power
+      best_angle = angle
 
 # عرض النتائج البارزة في واجهة المستخدم
 col1, col2 = st.columns(2)
