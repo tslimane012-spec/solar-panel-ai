@@ -7,7 +7,7 @@ import streamlit.components.v1 as components
 from sklearn.ensemble import RandomForestRegressor
 
 st.set_page_config(
-    page_title="محاكاة تحسين زاوية ميل الألواح الشمسية (3D + AI)",
+    page_title="Solar Panel Tilt Optimization Simulation (3D + AI)",
     page_icon="☀️",
     layout="wide",
 )
@@ -15,7 +15,7 @@ st.set_page_config(
 
 @st.cache_resource
 def train_solar_model():
-    """تدريب نموذج تعلم آلة للتنبؤ بالزاوية المثلى للوح الشمسي والإنتاجية."""
+    """Train a machine learning model to predict optimal solar panel tilt and output."""
     rng = np.random.default_rng(42)
     n_samples = 4000
 
@@ -24,16 +24,13 @@ def train_solar_model():
     temp = rng.uniform(5, 45, size=n_samples)
     tilt_angle = rng.uniform(0, 90, size=n_samples)
 
-    # حساب الإشعاع الشمسي حسب ساعات النهار ونسبة الغيوم
     daylight_factor = np.where((hour >= 6) & (hour <= 18), np.sin(((hour - 6) / 12.0) * np.pi), 0.0)
     irradiance = np.clip(1000.0 * daylight_factor * (1.0 - 0.85 * (clouds / 100.0)), 0.0, 1000.0)
 
-    # زاوية شمسية تقريبية خلال النهار وفرق الميل
     solar_elevation = np.where((hour >= 6) & (hour <= 18), 75.0 * daylight_factor, 0.0)
     ideal_tilt = np.clip(90.0 - solar_elevation, 10.0, 75.0)
     angle_diff_rad = np.radians(tilt_angle - ideal_tilt)
 
-    # تأثير الحرارة على كفاءة اللوح الشمسي
     temp_loss = 1.0 - 0.004 * np.maximum(0.0, temp - 25.0)
     power_output = np.maximum(0.0, irradiance * 0.22 * np.cos(angle_diff_rad) * temp_loss)
 
@@ -51,7 +48,7 @@ def train_solar_model():
 
 
 def fetch_weather_data(city_name: str, api_key: str):
-    """جلب بيانات الطقس الحية والتوقيت المحلي للمدينة من OpenWeatherMap."""
+    """Fetch live weather and local timezone data from OpenWeatherMap."""
     url = "https://api.openweathermap.org/data/2.5/weather"
     params = {
         "q": city_name.strip(),
@@ -80,7 +77,7 @@ def fetch_weather_data(city_name: str, api_key: str):
 
 
 def predict_optimal_angle(model, hour: int, clouds: float, temp: float, fixed_angle: float = 30.0):
-    """إيجاد الزاوية المثلى ومقارنة الإنتاجية بزاوية ثابتة."""
+    """Find the optimal tilt angle and compare output against a fixed angle."""
     daylight_factor = np.sin(((hour - 6) / 12.0) * np.pi) if 6 <= hour <= 18 else 0.0
     irradiance = float(np.clip(1000.0 * max(0.0, daylight_factor) * (1.0 - 0.85 * (clouds / 100.0)), 0.0, 1000.0))
 
@@ -112,58 +109,76 @@ def predict_optimal_angle(model, hour: int, clouds: float, temp: float, fixed_an
 
 
 def render_solar_3d_scene(angle: float, hour: int, clouds: float, temp: float, city: str):
-    """عرض مجسم ثلاثي الأبعاد تفاعلي للوح الشمسي مع تأثيرات الطقس."""
+    """Render an interactive 3D solar panel scene with semi-realistic weather effects."""
+    safe_city = str(city).replace("\\", "\\\\").replace("'", "\\'").replace('"', "&quot;")
+
     html_code = f"""
     <!DOCTYPE html>
-    <html lang="ar">
+    <html lang="en">
     <head>
       <meta charset="UTF-8" />
+      <meta name="viewport" content="width=device-width, initial-scale=1.0" />
       <style>
         body {{
           margin: 0;
           overflow: hidden;
           background: #0b132b;
-          font-family: 'Segoe UI', Tahoma, sans-serif;
+          font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
         }}
         #hud {{
           position: absolute;
           top: 12px;
-          right: 12px;
-          background: rgba(11, 19, 43, 0.72);
+          left: 12px;
+          background: rgba(11, 19, 43, 0.78);
           backdrop-filter: blur(8px);
           color: #f8fafc;
-          padding: 10px 14px;
+          padding: 11px 14px;
           border-radius: 10px;
-          border: 1px solid rgba(255, 215, 0, 0.35);
+          border: 1px solid rgba(251, 191, 36, 0.4);
           font-size: 13px;
-          line-height: 1.6;
-          direction: rtl;
+          line-height: 1.55;
           pointer-events: none;
+          max-width: calc(100% - 36px);
+          box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
         }}
         #hud span {{
           color: #fbbf24;
-          font-weight: bold;
+          font-weight: 600;
         }}
         #hint {{
           position: absolute;
           bottom: 10px;
-          left: 12px;
-          color: rgba(255,255,255,0.75);
-          background: rgba(0,0,0,0.45);
+          right: 12px;
+          color: rgba(248, 250, 252, 0.82);
+          background: rgba(11, 19, 43, 0.65);
           padding: 5px 10px;
           border-radius: 6px;
           font-size: 11px;
+          pointer-events: none;
+        }}
+        @media (max-width: 600px) {{
+          #hud {{
+            font-size: 11.5px;
+            padding: 8px 11px;
+            top: 8px;
+            left: 8px;
+          }}
+          #hint {{
+            font-size: 10px;
+            bottom: 8px;
+            right: 8px;
+          }}
         }}
       </style>
     </head>
     <body>
       <div id="hud">
-        <div>📍 المدينة: <span>{city}</span></div>
-        <div>📐 زاوية الميل: <span>{angle:.1f}°</span></div>
-        <div>🕒 الساعة المحلية: <span>{hour:02d}:00</span></div>
-        <div>☁️ الغيوم: <span>{clouds:.0f}%</span> | 🌡️ الحرارة: <span>{temp:.1f}°C</span></div>
+        <div>📍 Location: <span>{safe_city}</span></div>
+        <div>📐 Optimal Tilt: <span>{angle:.1f}°</span></div>
+        <div>🕒 Local Time: <span>{hour:02d}:00</span></div>
+        <div>☁️ Clouds: <span>{clouds:.0f}%</span> &bull; 🌡️ Temp: <span>{temp:.1f}°C</span></div>
       </div>
-      <div id="hint">اسحب بالماوس للتدوير • عجلة الماوس للتكبير</div>
+      <div id="hint">Drag to orbit &bull; Scroll or pinch to zoom</div>
 
       <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
       <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -188,26 +203,32 @@ def render_solar_3d_scene(angle: float, hour: int, clouds: float, temp: float, c
         skyColor.lerp(overcastColor, cloudFactor * 0.78);
 
         scene.background = skyColor;
-        scene.fog = new THREE.FogExp2(skyColor.getHex(), 0.015 + cloudFactor * 0.02);
+        scene.fog = new THREE.FogExp2(skyColor.getHex(), 0.014 + cloudFactor * 0.02);
 
+        const isMobile = window.innerWidth < 600;
         const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
-        camera.position.set(7.5, 5.2, 8.5);
+        camera.position.set(isMobile ? 9.2 : 7.5, isMobile ? 6.0 : 5.2, isMobile ? 10.2 : 8.5);
 
-        const renderer = new THREE.WebGLRenderer({{ antialias: true }});
+        const renderer = new THREE.WebGLRenderer({{ antialias: true, powerPreference: "high-performance" }});
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
         renderer.setSize(window.innerWidth, window.innerHeight);
         renderer.shadowMap.enabled = true;
         renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        renderer.toneMappingExposure = 1.08;
         document.body.appendChild(renderer.domElement);
 
         const controls = new THREE.OrbitControls(camera, renderer.domElement);
         controls.enableDamping = true;
+        controls.dampingFactor = 0.07;
         controls.target.set(0, 1.5, 0);
         controls.maxPolarAngle = Math.PI / 2 - 0.04;
 
         const groundGeo = new THREE.CircleGeometry(35, 64);
         const groundMat = new THREE.MeshStandardMaterial({{
           color: isDay ? 0x1e293b : 0x0f172a,
-          roughness: 0.9
+          roughness: 0.82,
+          metalness: 0.1
         }});
         const ground = new THREE.Mesh(groundGeo, groundMat);
         ground.rotation.x = -Math.PI / 2;
@@ -221,9 +242,9 @@ def render_solar_3d_scene(angle: float, hour: int, clouds: float, temp: float, c
         scene.add(grid);
 
         const metalMat = new THREE.MeshStandardMaterial({{
-          color: 0x94a3b8,
-          metalness: 0.75,
-          roughness: 0.3
+          color: 0xcbd5e1,
+          metalness: 0.88,
+          roughness: 0.22
         }});
 
         const baseMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.1, 0.25, 32), metalMat);
@@ -245,9 +266,9 @@ def render_solar_3d_scene(angle: float, hour: int, clouds: float, temp: float, c
         pivot.add(frameGroup);
 
         const frameMat = new THREE.MeshStandardMaterial({{
-          color: 0xe2e8f0,
-          metalness: 0.8,
-          roughness: 0.25
+          color: 0xf1f5f9,
+          metalness: 0.9,
+          roughness: 0.18
         }});
         const frameMesh = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.12, 2.4), frameMat);
         frameMesh.castShadow = true;
@@ -258,7 +279,7 @@ def render_solar_3d_scene(angle: float, hour: int, clouds: float, temp: float, c
         cellCanvas.width = 512;
         cellCanvas.height = 512;
         const ctx = cellCanvas.getContext('2d');
-        ctx.fillStyle = '#0f294a';
+        ctx.fillStyle = '#0c2d57';
         ctx.fillRect(0, 0, 512, 512);
         ctx.strokeStyle = '#38bdf8';
         ctx.lineWidth = 3;
@@ -278,8 +299,10 @@ def render_solar_3d_scene(angle: float, hour: int, clouds: float, temp: float, c
 
         const panelMat = new THREE.MeshStandardMaterial({{
           map: cellTexture,
-          metalness: 0.45,
-          roughness: 0.2
+          metalness: 0.68,
+          roughness: 0.14,
+          clearcoat: 0.45,
+          clearcoatRoughness: 0.12
         }});
         const panelSurface = new THREE.Mesh(new THREE.BoxGeometry(3.62, 0.04, 2.22), panelMat);
         panelSurface.position.y = 0.06;
@@ -288,7 +311,7 @@ def render_solar_3d_scene(angle: float, hour: int, clouds: float, temp: float, c
         const hemiLight = new THREE.HemisphereLight(
           isDay ? 0xffffff : 0x334155,
           0x1e293b,
-          isDay ? (0.85 - cloudFactor * 0.35) : 0.35
+          isDay ? (0.9 - cloudFactor * 0.35) : 0.35
         );
         scene.add(hemiLight);
 
@@ -300,7 +323,7 @@ def render_solar_3d_scene(angle: float, hour: int, clouds: float, temp: float, c
 
         const sunLight = new THREE.DirectionalLight(
           isGolden ? 0xffedd5 : 0xffffff,
-          isDay ? Math.max(0.25, (1.4 - cloudFactor * 1.0)) : 0.1
+          isDay ? Math.max(0.28, (1.45 - cloudFactor * 1.0)) : 0.12
         );
         sunLight.position.set(sunX, sunY, sunZ);
         sunLight.castShadow = true;
@@ -388,7 +411,8 @@ def render_solar_3d_scene(angle: float, hour: int, clouds: float, temp: float, c
         function animate() {{
           requestAnimationFrame(animate);
 
-          pivot.rotation.x += (targetRad - pivot.rotation.x) * 0.06;
+          // Faster, smooth tilt synchronization when location or weather mode changes
+          pivot.rotation.x += (targetRad - pivot.rotation.x) * 0.14;
 
           cloudsGroup.children.forEach((cloud, idx) => {{
             cloud.position.x += 0.008 + (idx % 3) * 0.002;
@@ -419,29 +443,28 @@ def render_solar_3d_scene(angle: float, hour: int, clouds: float, temp: float, c
     </body>
     </html>
     """
-    components.html(html_code, height=460)
+    components.html(html_code, height=450 if window_height_mobile_safe := True else 460)
 
 
-# --- واجهة التطبيق الرئيسية ---
-st.title("☀️ نظام محاكاة تحسين زاوية ميل الألواح الشمسية")
-st.caption("محاكاة ذكية تعتمد على الطقس الحي والتوقيت المحلي مع مجسم ثلاثي الأبعاد (3D)")
+# --- Main Application UI ---
+st.title("☀️ Solar Panel Tilt Angle Optimization System")
+st.caption("AI-driven simulation using live weather and local time with an interactive 3D scene")
 
 model = train_solar_model()
 default_api_key = st.secrets.get("OPENWEATHER_API_KEY", "")
 
 with st.sidebar:
-    st.header("⚙️ إعدادات المدينة والطقس")
-    city = st.text_input("اسم المدينة", value="Tebessa")
+    st.header("⚙️ Location & Weather Settings")
+    city = st.text_input("City Name", value="Tebessa")
     api_key = st.text_input(
-        "مفتاح OpenWeatherMap API",
+        "OpenWeatherMap API Key",
         value=default_api_key,
         type="password",
-        help="يُقرأ تلقائياً من st.secrets['OPENWEATHER_API_KEY'] إذا كان مضبوطاً",
+        help="Automatically loaded from st.secrets['OPENWEATHER_API_KEY'] when configured.",
     )
-    fixed_angle = st.slider("زاوية اللوح الثابت للمقارنة (°)", min_value=0.0, max_value=90.0, value=30.0, step=1.0)
-    manual_override = st.checkbox("تعديل يدوي لبيانات الطقس والساعة", value=False)
+    fixed_angle = st.slider("Fixed Panel Angle for Comparison (°)", min_value=0.0, max_value=90.0, value=30.0, step=1.0)
+    manual_override = st.checkbox("Manual weather & time override", value=False)
 
-# جلب الطقس الحي أو استخدام القيم الافتراضية/اليدوية
 hour = int(datetime.now(timezone.utc).hour)
 local_time_str = datetime.now(timezone.utc).strftime("%H:%M")
 clouds = 15.0
@@ -456,15 +479,15 @@ if not manual_override and api_key:
         clouds = weather["clouds"]
         temp = weather["temp"]
         city_display = weather["city_resolved"]
-        st.success(f"تم تحديث الطقس الحي لمدينة {city_display} (الساعة المحلية: {local_time_str})")
+        st.success(f"Live weather updated for {city_display} (Local Time: {local_time_str})")
     except Exception as exc:
-        st.warning(f"تعذر جلب الطقس المباشر ({exc})؛ يتم استخدام قيم افتراضية قابلة للتعديل.")
+        st.warning(f"Could not fetch live weather ({exc}); falling back to default/editable values.")
 
 if manual_override:
     with st.sidebar:
-        hour = st.slider("الساعة المحلية", min_value=0, max_value=23, value=hour)
-        clouds = st.slider("نسبة الغيوم (%)", min_value=0.0, max_value=100.0, value=clouds)
-        temp = st.slider("درجة الحرارة (°C)", min_value=-5.0, max_value=50.0, value=temp)
+        hour = st.slider("Local Hour", min_value=0, max_value=23, value=hour)
+        clouds = st.slider("Cloud Cover (%)", min_value=0.0, max_value=100.0, value=clouds)
+        temp = st.slider("Temperature (°C)", min_value=-5.0, max_value=50.0, value=temp)
         local_time_str = f"{hour:02d}:00"
 
 best_angle, best_power, fixed_power, gain_pct, irradiance = predict_optimal_angle(
@@ -475,27 +498,27 @@ best_angle, best_power, fixed_power, gain_pct, irradiance = predict_optimal_angl
     fixed_angle=fixed_angle,
 )
 
-# بطاقات المؤشرات الرئيسية
+# Key Metrics
 col1, col2, col3, col4 = st.columns(4)
-col1.metric("الزاوية المثلى المقترحة", f"{best_angle:.1f}°")
-col2.metric("الإنتاجية بالزاوية المثلى", f"{best_power:.1f} W/m²", f"{gain_pct:+.1f}% مقابل الثابت")
-col3.metric("الإشعاع الشمسي المقدر", f"{irradiance:.0f} W/m²")
-col4.metric("الطقس المحلي", f"{temp:.1f}°C | غيوم {clouds:.0f}%", f"الساعة {local_time_str}")
+col1.metric("Recommended Optimal Tilt", f"{best_angle:.1f}°")
+col2.metric("Optimal Tilt Output", f"{best_power:.1f} W/m²", f"{gain_pct:+.1f}% vs. Fixed")
+col3.metric("Estimated Irradiance", f"{irradiance:.0f} W/m²")
+col4.metric("Local Weather", f"{temp:.1f}°C | Clouds {clouds:.0f}%", f"Time {local_time_str}")
 
 st.divider()
 
-# --- قسم المحاكاة ثلاثية الأبعاد (3D) مع شريط المعاينة السريعة ---
-st.subheader("🌐 المحاكاة ثلاثية الأبعاد (3D) للوح الشمسي والطقس")
+# --- Interactive 3D Simulation with Quick Weather Presets ---
+st.subheader("🌐 Interactive 3D Solar & Weather Simulation")
 
 weather_mode = st.radio(
-    "اختر مصدر حالة الطقس للمجسم ثلاثي الأبعاد:",
+    "Select weather source for the 3D scene:",
     options=[
-        "📡 الطقس الحي للمدينة",
-        "☀️ نهار مشمس (13:00)",
-        "⛅ غائم جزئياً (11:00)",
-        "🌧️ غائم وممطر (15:00)",
-        "🌅 وقت الغروب (18:00)",
-        "🌙 ليل صافي (22:00)",
+        "📡 Live City Weather",
+        "☀️ Sunny Noon (13:00)",
+        "⛅ Partly Cloudy (11:00)",
+        "🌧️ Cloudy & Rainy (15:00)",
+        "🌅 Sunset (18:00)",
+        "🌙 Clear Night (22:00)",
     ],
     horizontal=True,
 )
@@ -506,26 +529,26 @@ sim_clouds = clouds
 sim_temp = temp
 sim_city = city_display
 
-if weather_mode == "☀️ نهار مشمس (13:00)":
+if weather_mode == "☀️ Sunny Noon (13:00)":
     sim_hour, sim_clouds, sim_temp = 13, 5, 31.0
     sim_angle, _, _, _, _ = predict_optimal_angle(model, sim_hour, sim_clouds, sim_temp, fixed_angle)
-    sim_city = f"{city_display} (معاينة: مشمس)"
-elif weather_mode == "⛅ غائم جزئياً (11:00)":
+    sim_city = f"{city_display} (Preview: Sunny)"
+elif weather_mode == "⛅ Partly Cloudy (11:00)":
     sim_hour, sim_clouds, sim_temp = 11, 45, 23.5
     sim_angle, _, _, _, _ = predict_optimal_angle(model, sim_hour, sim_clouds, sim_temp, fixed_angle)
-    sim_city = f"{city_display} (معاينة: غائم جزئياً)"
-elif weather_mode == "🌧️ غائم وممطر (15:00)":
+    sim_city = f"{city_display} (Preview: Partly Cloudy)"
+elif weather_mode == "🌧️ Cloudy & Rainy (15:00)":
     sim_hour, sim_clouds, sim_temp = 15, 90, 16.0
     sim_angle, _, _, _, _ = predict_optimal_angle(model, sim_hour, sim_clouds, sim_temp, fixed_angle)
-    sim_city = f"{city_display} (معاينة: ممطر)"
-elif weather_mode == "🌅 وقت الغروب (18:00)":
+    sim_city = f"{city_display} (Preview: Rainy)"
+elif weather_mode == "🌅 Sunset (18:00)":
     sim_hour, sim_clouds, sim_temp = 18, 20, 21.0
     sim_angle, _, _, _, _ = predict_optimal_angle(model, sim_hour, sim_clouds, sim_temp, fixed_angle)
-    sim_city = f"{city_display} (معاينة: غروب)"
-elif weather_mode == "🌙 ليل صافي (22:00)":
+    sim_city = f"{city_display} (Preview: Sunset)"
+elif weather_mode == "🌙 Clear Night (22:00)":
     sim_hour, sim_clouds, sim_temp = 22, 10, 14.0
     sim_angle, _, _, _, _ = predict_optimal_angle(model, sim_hour, sim_clouds, sim_temp, fixed_angle)
-    sim_city = f"{city_display} (معاينة: ليل)"
+    sim_city = f"{city_display} (Preview: Night)"
 
 render_solar_3d_scene(
     angle=sim_angle,
