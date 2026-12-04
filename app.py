@@ -300,9 +300,7 @@ def render_solar_3d_scene(angle: float, hour: int, clouds: float, temp: float, c
         const panelMat = new THREE.MeshStandardMaterial({{
           map: cellTexture,
           metalness: 0.68,
-          roughness: 0.14,
-          clearcoat: 0.45,
-          clearcoatRoughness: 0.12
+          roughness: 0.14
         }});
         const panelSurface = new THREE.Mesh(new THREE.BoxGeometry(3.62, 0.04, 2.22), panelMat);
         panelSurface.position.y = 0.06;
@@ -411,7 +409,6 @@ def render_solar_3d_scene(angle: float, hour: int, clouds: float, temp: float, c
         function animate() {{
           requestAnimationFrame(animate);
 
-          // Faster, smooth tilt synchronization when location or weather mode changes
           pivot.rotation.x += (targetRad - pivot.rotation.x) * 0.14;
 
           cloudsGroup.children.forEach((cloud, idx) => {{
@@ -443,7 +440,7 @@ def render_solar_3d_scene(angle: float, hour: int, clouds: float, temp: float, c
     </body>
     </html>
     """
-    components.html(html_code, height=450 if window_height_mobile_safe := True else 460)
+    components.html(html_code, height=455)
 
 
 # --- Main Application UI ---
